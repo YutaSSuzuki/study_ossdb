@@ -1,0 +1,12 @@
+---
+title: "OSS-DB Gold 模試"
+---
+
+# 模試一覧
+
+- [模試 01](ossdb-gold-mock-01.qmd)
+
+# 使い方
+
+- `quarto preview /home/suzu/work/ossdb` でローカルプレビューできます。
+- 右側の解答シートで選択肢を選び、`採点する` を押すと答え合わせできます。

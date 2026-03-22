@@ -1,0 +1,525 @@
+---
+title: "OSS-DB Gold 模試 01"
+format:
+  html:
+    toc: true
+    toc-depth: 2
+lang: ja
+---
+
+# 使い方
+
+- 右側の `解答シート` は問題番号順に並んでおり、スクロールしても上部に固定されます。
+- 選択肢を選んで `採点する` を押すと、その場で正誤と解説を確認できます。
+- 問題は現行の OSS-DB Gold の出題構成に合わせたオリジナルです。
+- 出題構成は公式サイト掲載の `30問`、`運用管理 30% / 性能監視 30% / パフォーマンスチューニング 20% / 障害対応 20%` に合わせています。
+
+::: {.quiz-layout}
+::: {.quiz-main}
+## 運用管理（9問）
+
+### 第1問 {#q1}
+
+ある PostgreSQL 16 サーバーで、`pg_basebackup` を使ったオンライン物理バックアップを取得し、その後に任意時点復旧も行いたい。事前設定として最も適切な組み合わせはどれか。
+
+1. `archive_mode=on`、`archive_command` を設定し、`wal_level` は少なくとも `replica` にする
+2. `archive_mode=off`、`restore_command` だけを設定し、`wal_level=minimal` にする
+3. `shared_preload_libraries='pg_stat_statements'` を設定し、`wal_level=logical` にする
+4. `fsync=off`、`full_page_writes=off` にしてバックアップ時間を短縮する
+
+<div id="explain-q1" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p>PITR にはベースバックアップに加えて WAL アーカイブが必要です。物理レプリケーションや PITR を成立させるには <code>wal_level</code> は少なくとも <code>replica</code> である必要があります。</p>
+</div>
+
+### 第2問 {#q2}
+
+`pg_dump -Fc -d sales -f sales.dump` で取得したバックアップを、同じサーバーの新しいデータベースへ復元したい。最も適切なコマンドはどれか。
+
+1. `psql -d sales_new -f sales.dump`
+2. `pg_restore -d sales_new sales.dump`
+3. `pg_basebackup -D sales_new sales.dump`
+4. `createdb sales_new sales.dump`
+
+<div id="explain-q2" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>-Fc</code> は custom format なので、復元には <code>pg_restore</code> を使います。<code>psql</code> は plain SQL ダンプ向けです。</p>
+</div>
+
+### 第3問 {#q3}
+
+PostgreSQL 16 でスタンバイサーバーを起動したい。`recovery.conf` は使わず、primary へ接続して継続追従させる方法として正しいものはどれか。
+
+1. データディレクトリに `standby.signal` を配置し、`primary_conninfo` を設定する
+2. データディレクトリに `recovery.conf` を配置し、`standby_mode=on` を設定する
+3. `pg_hba.conf` に `standby.signal` を追記し、`restore_command` を省略する
+4. `postgresql.auto.conf` に `trigger_file` だけを設定する
+
+<div id="explain-q3" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p>PostgreSQL 12 以降では <code>recovery.conf</code> は廃止されています。スタンバイ起動には <code>standby.signal</code> を配置し、接続情報を通常の設定ファイルに記載します。</p>
+</div>
+
+### 第4問 {#q4}
+
+`postgres_fdw` を用いて外部 PostgreSQL サーバーの表を参照したい。初期設定に含まれる操作の順序として最も適切なものはどれか。
+
+1. `CREATE SERVER` → `CREATE EXTENSION` → `CREATE FOREIGN TABLE`
+2. `CREATE EXTENSION` → `CREATE USER MAPPING` → `CREATE SERVER`
+3. `CREATE EXTENSION` → `CREATE SERVER` → `CREATE USER MAPPING` → `CREATE FOREIGN TABLE`
+4. `CREATE SUBSCRIPTION` → `CREATE SERVER` → `CREATE FOREIGN TABLE`
+
+<div id="explain-q4" class="explanation" hidden>
+<p><strong>正解: 3</strong></p>
+<p>FDW の基本手順は、拡張導入、接続先サーバー定義、ユーザーマッピング、外部表定義の順です。</p>
+</div>
+
+### 第5問 {#q5}
+
+論理レプリケーションで publisher 側に必要な設定として最も適切なものはどれか。
+
+1. `wal_level=replica` と `archive_mode=on`
+2. `wal_level=logical` と十分な `max_replication_slots`
+3. `fsync=off` と `synchronous_commit=off`
+4. `hot_standby=on` と `recovery.signal`
+
+<div id="explain-q5" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p>論理レプリケーションには <code>wal_level=logical</code> が必要です。またスロットを使うため、<code>max_replication_slots</code> も十分に確保する必要があります。</p>
+</div>
+
+### 第6問 {#q6}
+
+`pg_hba.conf` を変更して接続制御を更新した。サーバープロセスを停止せずに反映させる方法として最も適切なものはどれか。
+
+1. `VACUUM`
+2. `SELECT pg_reload_conf();`
+3. `CHECKPOINT`
+4. `SELECT pg_switch_wal();`
+
+<div id="explain-q6" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>pg_hba.conf</code> の変更は reload で反映できます。再起動が必須なのは <code>shared_preload_libraries</code> など一部の設定です。</p>
+</div>
+
+### 第7問 {#q7}
+
+`CREATE EXTENSION pg_stat_statements;` を実行したところ、`shared_preload_libraries` に含まれていないという趣旨のエラーになった。最も適切な対応はどれか。
+
+1. `pg_hba.conf` に `pg_stat_statements` を追加する
+2. `shared_preload_libraries` に追加して再起動し、その後に再度 `CREATE EXTENSION` を実行する
+3. `ANALYZE` を実行して統計情報を更新する
+4. `LOAD 'pg_stat_statements'` を一度実行すれば恒久的に有効化される
+
+<div id="explain-q7" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>pg_stat_statements</code> は preload が必要な拡張です。設定変更と再起動後に拡張作成を行います。</p>
+</div>
+
+### 第8問 {#q8}
+
+OS 障害時のデータベース破損を避けることを最優先する場合、`fsync` の設定として正しい説明はどれか。
+
+1. `off` にするとコミット遅延は減るが、直近トランザクションが失われるだけで破損は起きない
+2. `on` がデフォルトであり、通常運用では無効化すべきではない
+3. `off` にすると論理レプリケーションだけ無効になる
+4. `on` にすると `checkpoint_timeout` が無視される
+
+<div id="explain-q8" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>fsync=off</code> は性能と引き換えに破損耐性を損ないます。本番運用では通常 <code>on</code> を維持します。</p>
+</div>
+
+### 第9問 {#q9}
+
+1 つのデータベースだけでなく、ロール定義や tablespace 定義を含めてクラスタ全体を論理バックアップしたい。最も適切なコマンドはどれか。
+
+1. `pg_dumpall`
+2. `pg_dump -Fc`
+3. `pg_restore`
+4. `pg_basebackup`
+
+<div id="explain-q9" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p><code>pg_dumpall</code> はクラスタ全体を SQL で出力できます。ロールや tablespace 定義も含めたいときに使います。</p>
+</div>
+
+## 性能監視（9問）
+
+### 第10問 {#q10}
+
+`pg_stat_bgwriter` で `checkpoint_write_time` と `checkpoint_sync_time` を確認した。両者の違いとして最も適切な説明はどれか。
+
+1. 前者は WAL 書き込み時間、後者は autovacuum の同期時間である
+2. 前者は dirty buffer の書き込み時間、後者は fsync など同期処理時間である
+3. 前者は checkpoint 開始待ち時間、後者は checkpoint 完了待ち時間である
+4. 前者は backend write 時間、後者は bgwriter write 時間である
+
+<div id="explain-q10" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>checkpoint_write_time</code> はページ書き込み、<code>checkpoint_sync_time</code> はその後の同期処理に要した時間です。</p>
+</div>
+
+### 第11問 {#q11}
+
+`pg_stat_bgwriter` で `buffers_backend` が大きく、`maxwritten_clean` も増加している。最も妥当な解釈はどれか。
+
+1. bgwriter が追いつかず、バックエンドが自分で書き出している
+2. WAL アーカイブに失敗している
+3. `ANALYZE` が不足している
+4. `max_connections` が不足している
+
+<div id="explain-q11" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p>バックエンド書き込みが多く、bgwriter の清掃上限にも達しているため、先回り書き込みが不足している可能性が高いです。</p>
+</div>
+
+### 第12問 {#q12}
+
+ロック競合を調査したい。`deadlock_timeout` 以上待たされたロック待ちをログに出したい場合に有効にすべきパラメータはどれか。
+
+1. `log_statement`
+2. `log_lock_waits`
+3. `track_counts`
+4. `wal_log_hints`
+
+<div id="explain-q12" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>log_lock_waits=on</code> にすると、<code>deadlock_timeout</code> を超えたロック待ちがログ出力されます。</p>
+</div>
+
+### 第13問 {#q13}
+
+クエリ単位の累積実行統計を取得したい。最も適切な仕組みはどれか。
+
+1. `auto_explain`
+2. `pg_stat_statements`
+3. `pg_stat_bgwriter`
+4. `pg_buffercache`
+
+<div id="explain-q13" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>pg_stat_statements</code> はクエリごとの呼び出し回数や累積時間を集計します。<code>auto_explain</code> はログ出力用です。</p>
+</div>
+
+### 第14問 {#q14}
+
+実行が遅い SQL の実行計画を PostgreSQL ログへ自動出力したい。最も適切な拡張はどれか。
+
+1. `pgstattuple`
+2. `auto_explain`
+3. `pg_freespacemap`
+4. `tablefunc`
+
+<div id="explain-q14" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>auto_explain</code> は閾値を超えた SQL の実行計画をログへ出力できます。</p>
+</div>
+
+### 第15問 {#q15}
+
+`pg_stat_activity` を使って現在の接続状態を確認したい。待機イベントや実行中 SQL を見る用途として最も適切な列の組み合わせはどれか。
+
+1. `backend_start` と `query_id`
+2. `wait_event_type` と `query`
+3. `xact_commit` と `query`
+4. `temp_files` と `state_change`
+
+<div id="explain-q15" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>pg_stat_activity</code> では待機イベント系の列と <code>query</code> を組み合わせることで、何を実行中で何待ちなのかを把握できます。</p>
+</div>
+
+### 第16問 {#q16}
+
+チェックポイントの発生頻度を見たい。`pg_stat_bgwriter` で確認すべき列の組み合わせとして最も適切なものはどれか。
+
+1. `buffers_backend` と `buffers_alloc`
+2. `checkpoints_timed` と `checkpoints_req`
+3. `stats_reset` と `buffers_clean`
+4. `checkpoint_write_time` と `buffers_checkpoint`
+
+<div id="explain-q16" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p>定期チェックポイント回数と要求ベースの回数を見るには <code>checkpoints_timed</code> と <code>checkpoints_req</code> を確認します。</p>
+</div>
+
+### 第17問 {#q17}
+
+`EXPLAIN (ANALYZE, BUFFERS)` の結果で shared hit が非常に多く、shared read が少ない。最も妥当な解釈はどれか。
+
+1. インデックスが破損している
+2. 多くのページが共有バッファ上にあり、ディスク読み込みが少ない
+3. WAL が同期されていない
+4. その SQL は必ず遅い
+
+<div id="explain-q17" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p>shared hit が多いのはバッファキャッシュに載っているページを使えている状態です。ディスク I/O が少ないと解釈できます。</p>
+</div>
+
+### 第18問 {#q18}
+
+`pg_stat_database` の統計値をリセットしたい。最も適切な SQL はどれか。
+
+1. `RESET STATISTICS;`
+2. `SELECT pg_resetwal();`
+3. `SELECT pg_stat_reset();`
+4. `VACUUM FULL pg_stat_database;`
+
+<div id="explain-q18" class="explanation" hidden>
+<p><strong>正解: 3</strong></p>
+<p>統計情報のリセットには <code>pg_stat_reset()</code> を使います。WAL の初期化とは別物です。</p>
+</div>
+
+## パフォーマンスチューニング（6問）
+
+### 第19問 {#q19}
+
+OS クラッシュ時のクラスタ破損リスクは増やしたくないが、`COMMIT` 応答時間を短縮したい。最も適切な設定変更はどれか。
+
+1. `fsync=off`
+2. `full_page_writes=off`
+3. `synchronous_commit=off`
+4. `wal_level=minimal`
+
+<div id="explain-q19" class="explanation" hidden>
+<p><strong>正解: 3</strong></p>
+<p><code>synchronous_commit=off</code> は最新コミット喪失の可能性はありますが、通常は破損耐性までは下げません。</p>
+</div>
+
+### 第20問 {#q20}
+
+`checkpoints_req` が多く、定期チェックポイントよりも要求ベースのチェックポイントが頻発している。まず見直し候補として最も適切なパラメータはどれか。
+
+1. `max_wal_size`
+2. `shared_buffers`
+3. `autovacuum_naptime`
+4. `wal_receiver_timeout`
+
+<div id="explain-q20" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p>WAL 消費が上限に達して要求ベースのチェックポイントが起きている可能性があるため、まず <code>max_wal_size</code> を確認します。</p>
+</div>
+
+### 第21問 {#q21}
+
+ソートを多用する複雑なクエリで temp file が大量に出ている。まず検討すべきメモリ関連パラメータはどれか。
+
+1. `maintenance_work_mem`
+2. `work_mem`
+3. `shared_buffers`
+4. `wal_buffers`
+
+<div id="explain-q21" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p>ソートやハッシュがメモリ不足でディスクへ退避しているときは、まず <code>work_mem</code> を検討します。</p>
+</div>
+
+### 第22問 {#q22}
+
+`pg_stat_bgwriter` の `buffers_backend` が多く、bgwriter の先回り量を増やしたい。関連するパラメータの組み合わせとして最も適切なものはどれか。
+
+1. `bgwriter_lru_maxpages` と `bgwriter_lru_multiplier`
+2. `wal_buffers` と `shared_buffers`
+3. `checkpoint_timeout` と `checkpoint_warning`
+4. `temp_buffers` と `work_mem`
+
+<div id="explain-q22" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p>LRU に基づく先回り書き込み量は <code>bgwriter_lru_maxpages</code> と <code>bgwriter_lru_multiplier</code> で調整します。</p>
+</div>
+
+### 第23問 {#q23}
+
+大きなテーブルに対する等価検索でインデックスが存在するのに sequential scan が選ばれている。統計情報が古いことをまず疑う場合、実施すべきコマンドはどれか。
+
+1. `CHECKPOINT`
+2. `ANALYZE`
+3. `REINDEX`
+4. `CLUSTER`
+
+<div id="explain-q23" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p>オプティマイザは統計情報を元に計画を選ぶため、古い統計を更新するには <code>ANALYZE</code> が基本です。</p>
+</div>
+
+### 第24問 {#q24}
+
+頻繁に更新されるテーブルで dead tuple が増え、肥大化が進んでいる。通常運用の中でまず見直すべき仕組みはどれか。
+
+1. `autovacuum`
+2. `archive_mode`
+3. `postgres_fdw`
+4. `pg_hba.conf`
+
+<div id="explain-q24" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p>dead tuple の除去や統計更新の基本は autovacuum です。肥大化対策ではまず稼働状況と閾値設定を確認します。</p>
+</div>
+
+## 障害対応（6問）
+
+### 第25問 {#q25}
+
+あるトランザクションがロック待ちで長時間停止している。待ち時間そのものに上限を設け、超えたらその文だけ失敗させたい。最も適切なパラメータはどれか。
+
+1. `statement_timeout`
+2. `deadlock_timeout`
+3. `lock_timeout`
+4. `idle_in_transaction_session_timeout`
+
+<div id="explain-q25" class="explanation" hidden>
+<p><strong>正解: 3</strong></p>
+<p><code>lock_timeout</code> はロック取得待ちの上限です。超えるとその文がエラー終了します。</p>
+</div>
+
+### 第26問 {#q26}
+
+デッドロックの検出タイミングを早めたい。最も直接的に関係するパラメータはどれか。
+
+1. `deadlock_timeout`
+2. `checkpoint_timeout`
+3. `wal_sender_timeout`
+4. `statement_timeout`
+
+<div id="explain-q26" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p><code>deadlock_timeout</code> はロック待ち開始からデッドロック検出を試みるまでの待ち時間です。</p>
+</div>
+
+### 第27問 {#q27}
+
+アプリケーションがトランザクションを開始したまま放置し、長時間ロックを保持している。放置セッションを自動切断して影響を抑えたい場合に最も適切なパラメータはどれか。
+
+1. `statement_timeout`
+2. `idle_in_transaction_session_timeout`
+3. `lock_timeout`
+4. `deadlock_timeout`
+
+<div id="explain-q27" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p><code>idle in transaction</code> 状態を切断したいなら <code>idle_in_transaction_session_timeout</code> を使います。</p>
+</div>
+
+### 第28問 {#q28}
+
+WAL アーカイブを使っていたが、誤更新の発生直前の時点まで戻したい。最も適切な復旧方法はどれか。
+
+1. `pg_dumpall` の最新ダンプを流し込むだけでよい
+2. ベースバックアップを復元し、`restore_command` と `recovery_target_time` を設定して PITR を行う
+3. `VACUUM FULL` を実行して dead tuple を除去する
+4. `REINDEX DATABASE` を実行してから再起動する
+
+<div id="explain-q28" class="explanation" hidden>
+<p><strong>正解: 2</strong></p>
+<p>PITR はベースバックアップと WAL アーカイブを使い、目標時刻や LSN まで再生して復旧します。</p>
+</div>
+
+### 第29問 {#q29}
+
+`fsync=off` の状態で運用していたサーバーが OS クラッシュを起こした。最も注意すべきリスクはどれか。
+
+1. 直近クエリの実行計画が失われるだけで、データ整合性への影響はない
+2. 論理レプリケーションだけが停止し、クラスタ整合性は維持される
+3. 一部トランザクションの喪失にとどまらず、クラスタ破損の可能性がある
+4. `pg_stat_statements` の統計だけがリセットされる
+
+<div id="explain-q29" class="explanation" hidden>
+<p><strong>正解: 3</strong></p>
+<p><code>fsync=off</code> は破損耐性を大きく落とすため、OS 障害時にクラスタ整合性が失われる危険があります。</p>
+</div>
+
+### 第30問 {#q30}
+
+ある SQL が非常に長時間実行されることがあり、ロック待ちか実行計画の問題かを切り分けたい。まず確認対象として最も適切な組み合わせはどれか。
+
+1. `pg_stat_activity` の `wait_event_type` と `EXPLAIN (ANALYZE, BUFFERS)`
+2. `pg_stat_bgwriter` と `pg_dumpall`
+3. `archive_command` と `recovery.signal`
+4. `pg_hba.conf` と `shared_preload_libraries`
+
+<div id="explain-q30" class="explanation" hidden>
+<p><strong>正解: 1</strong></p>
+<p>待機イベントを見ればロックや I/O 待ちを切り分けやすく、実行計画を確認すればプラン起因かどうかを判断できます。</p>
+</div>
+:::
+
+::: {.quiz-sidebar}
+<aside class="answer-sheet">
+<h2>解答シート</h2>
+<p class="sheet-note">問題番号順に上から表示されます。回答後に `採点する` を押してください。</p>
+
+<label for="answer-q1">第1問</label>
+<select id="answer-q1" data-question="q1" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q2">第2問</label>
+<select id="answer-q2" data-question="q2" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q3">第3問</label>
+<select id="answer-q3" data-question="q3" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q4">第4問</label>
+<select id="answer-q4" data-question="q4" data-correct="3"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q5">第5問</label>
+<select id="answer-q5" data-question="q5" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q6">第6問</label>
+<select id="answer-q6" data-question="q6" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q7">第7問</label>
+<select id="answer-q7" data-question="q7" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q8">第8問</label>
+<select id="answer-q8" data-question="q8" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q9">第9問</label>
+<select id="answer-q9" data-question="q9" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q10">第10問</label>
+<select id="answer-q10" data-question="q10" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q11">第11問</label>
+<select id="answer-q11" data-question="q11" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q12">第12問</label>
+<select id="answer-q12" data-question="q12" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q13">第13問</label>
+<select id="answer-q13" data-question="q13" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q14">第14問</label>
+<select id="answer-q14" data-question="q14" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q15">第15問</label>
+<select id="answer-q15" data-question="q15" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q16">第16問</label>
+<select id="answer-q16" data-question="q16" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q17">第17問</label>
+<select id="answer-q17" data-question="q17" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q18">第18問</label>
+<select id="answer-q18" data-question="q18" data-correct="3"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q19">第19問</label>
+<select id="answer-q19" data-question="q19" data-correct="3"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q20">第20問</label>
+<select id="answer-q20" data-question="q20" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q21">第21問</label>
+<select id="answer-q21" data-question="q21" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q22">第22問</label>
+<select id="answer-q22" data-question="q22" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q23">第23問</label>
+<select id="answer-q23" data-question="q23" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q24">第24問</label>
+<select id="answer-q24" data-question="q24" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q25">第25問</label>
+<select id="answer-q25" data-question="q25" data-correct="3"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q26">第26問</label>
+<select id="answer-q26" data-question="q26" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q27">第27問</label>
+<select id="answer-q27" data-question="q27" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q28">第28問</label>
+<select id="answer-q28" data-question="q28" data-correct="2"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q29">第29問</label>
+<select id="answer-q29" data-question="q29" data-correct="3"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+<label for="answer-q30">第30問</label>
+<select id="answer-q30" data-question="q30" data-correct="1"><option value="">選択してください</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+
+<div class="answer-actions">
+  <button id="grade-quiz" type="button">採点する</button>
+  <button id="reset-quiz" type="button" class="secondary">リセット</button>
+</div>
+
+<div id="score-output" class="score-output" aria-live="polite">未採点</div>
+<ol id="result-list" class="result-list"></ol>
+</aside>
+:::
+:::
+
+<script src="quiz.js"></script>

@@ -1,0 +1,19 @@
+project:
+  type: website
+  output-dir: _site
+
+website:
+  title: "OSS-DB Gold Mock Exams"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - href: ossdb-gold-mock-01.qmd
+        text: Mock 01
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    lang: ja
+    css: styles.css
